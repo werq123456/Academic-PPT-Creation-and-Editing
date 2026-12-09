@@ -1,0 +1,29 @@
+{
+  "operations": [
+    {
+      "op": "text",
+      "slide": 2,
+      "shape_id": 2,
+      "before": "0.52",
+      "after": "0.47",
+      "source_locator": "examples/brief.md, Correction approved for the next revision"
+    },
+    {
+      "op": "chart_value",
+      "slide": 2,
+      "shape_id": 3,
+      "series": 1,
+      "point": 2,
+      "before": "0.52",
+      "after": "0.47",
+      "source_locator": "examples/brief.md, Correction approved for the next revision, setting B"
+    },
+    {
+      "op": "notes_text",
+      "slide": 2,
+      "before": "0.52",
+      "after": "0.47",
+      "source_locator": "examples/brief.md, Correction approved for the next revision, speaker notes"
+    }
+  ]
+}

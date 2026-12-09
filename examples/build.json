@@ -1,0 +1,140 @@
+{
+  "mode": "new",
+  "input_id": "fictional-contrast-comparison",
+  "audience": "Research group",
+  "template": "template.pptx",
+  "slide_count": 2,
+  "max_seconds": 70,
+  "sources": [
+    {
+      "id": "setup",
+      "file": "examples/brief.md",
+      "locator": "Study setup",
+      "version": "fictional-v1"
+    },
+    {
+      "id": "initial",
+      "file": "examples/brief.md",
+      "locator": "Table 1, Contrast score column",
+      "version": "fictional-v1"
+    },
+    {
+      "id": "limit",
+      "file": "examples/brief.md",
+      "locator": "Study setup, one reading per setting",
+      "version": "fictional-v1"
+    }
+  ],
+  "slides": [
+    {
+      "id": "setup",
+      "role": "method",
+      "title": "Comparing two lighting settings",
+      "layout": "Title and Content",
+      "evidence": [
+        "setup"
+      ],
+      "seconds": 35,
+      "placeholders": [
+        {
+          "idx": 1,
+          "paragraphs": [
+            {
+              "text": "The same target and geometry were used",
+              "font_pt": 25,
+              "evidence": [
+                "setup"
+              ]
+            },
+            {
+              "text": "One unitless contrast score per setting",
+              "font_pt": 25,
+              "evidence": [
+                "setup",
+                "limit"
+              ]
+            }
+          ]
+        }
+      ],
+      "notes": {
+        "guide": "Explain why the measurement uses an identical target and geometry for both settings. Define contrast score as the reported unitless value. Introduce the two records without assuming repeatability.",
+        "transition": "Compare the two displayed readings."
+      }
+    },
+    {
+      "id": "result",
+      "role": "result",
+      "title": "Setting B scored 0.52",
+      "layout": "Title Only",
+      "evidence": [
+        "initial",
+        "limit"
+      ],
+      "seconds": 35,
+      "elements": [
+        {
+          "id": "contrast-chart",
+          "kind": "chart",
+          "chart_type": "column",
+          "box_inches": [
+            0.87,
+            1.55,
+            11.45,
+            4.75
+          ],
+          "units": "Contrast score (unitless)",
+          "categories": [
+            "Setting A",
+            "Setting B"
+          ],
+          "series": [
+            {
+              "label": "Contrast score",
+              "values": [
+                0.38,
+                0.52
+              ],
+              "evidence": [
+                "initial"
+              ]
+            }
+          ],
+          "evidence": [
+            "initial"
+          ],
+          "data_labels": true,
+          "number_format": "0.00",
+          "axis": {
+            "minimum": 0,
+            "maximum": 0.6,
+            "major_unit": 0.1
+          },
+          "label_position": "inside_end",
+          "label_color": "FFFFFF"
+        },
+        {
+          "id": "data-context",
+          "kind": "text",
+          "box_inches": [
+            0.9,
+            6.48,
+            11,
+            0.4
+          ],
+          "text": "Fictional readings under one geometry. No interval estimate.",
+          "font_pt": 14,
+          "evidence": [
+            "setup",
+            "initial",
+            "limit"
+          ]
+        }
+      ],
+      "notes": {
+        "guide": "Setting B is recorded at 0.52 for this demonstration. Read both axis labels and say that one input per setting gives no estimate of repeatability.",
+        "questions": "If asked about precision, say no uncertainty interval is supplied."
+      }
+    }
+  ]
+}
