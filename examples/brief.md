@@ -16,3 +16,5 @@ The same target pattern and geometry are used with two lighting settings. The co
 ## Correction approved for the next revision
 
 The reviewed worksheet gives 0.47 for setting B. Setting A remains 0.38. Use 0.47 wherever the slide states or plots B's score, including speaker notes. The corrected numbers still apply to this single setup and do not provide an interval estimate.
+
+The example's before-and-after values are stored in [contrast-before.csv](contrast-before.csv) and [contrast-reviewed.csv](contrast-reviewed.csv) as two fictional snapshots.

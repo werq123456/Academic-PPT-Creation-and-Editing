@@ -3,9 +3,10 @@
 
 import argparse
 from copy import copy
+import csv
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 from pathlib import Path
 import posixpath
@@ -29,6 +30,7 @@ NS = {
 SLIDE_PART = re.compile(r"ppt/slides/[^/]+\.xml\Z")
 CHART_PART = re.compile(r"ppt/charts/[^/]+\.xml\Z")
 RANGE = re.compile(r"(.+)!\$?([A-Z]+)\$?([1-9][0-9]*)(?::\$?([A-Z]+)\$?([1-9][0-9]*))?\Z")
+NUMERIC_CELL = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\Z", flags=re.ASCII)
 
 
 def need(condition, message):
@@ -151,17 +153,26 @@ def run_groups(paragraph):
         yield found
 
 
-def change_text(paragraphs, old, new):
-    need(isinstance(old, str) and old and isinstance(new, str) and old != new,
-         "Text edits need a nonempty old string and a real replacement")
-    need(all(ch not in old+new for ch in "\n\r"), "Target individual paragraphs when the edit spans line breaks")
+def match_runs(paragraphs, value, whole_text):
     matches = []
     for paragraph in paragraphs:
         for group in run_groups(paragraph):
-            whole = "".join(run.text or "" for run in group)
-            for match in re.finditer(f"(?={re.escape(old)})", whole):
-                matches.append((group, match.start(), match.start()+len(old)))
-    runs, start, stop = one(matches, f"Editable old text {old!r}")
+            text = "".join(run.text or "" for run in group)
+            if whole_text:
+                if text == value:
+                    matches.append((group, 0, len(text)))
+            else:
+                for match in re.finditer(f"(?={re.escape(value)})", text):
+                    matches.append((group, match.start(), match.start()+len(value)))
+    label = "Editable full text segment" if whole_text else "Editable text"
+    return one(matches, f"{label} {value!r}")
+
+
+def change_text(paragraphs, old, new, whole_text=False):
+    need(isinstance(old, str) and old and isinstance(new, str) and old != new,
+         "Text edits need a nonempty old string and a real replacement")
+    need(all(ch not in old+new for ch in "\n\r"), "Target individual paragraphs when the edit spans line breaks")
+    runs, start, stop = match_runs(paragraphs, old, whole_text)
     position = 0
     ids = 0
     inserted = False
@@ -219,6 +230,12 @@ def linked_cell(formula, zero_based):
     return sheet, f"{col_id(x)}{y}"
 
 
+def workbook_numeric_cell(root, address):
+    cell = one(nodes(root, ".//s:sheetData/s:row/s:c[@r=$address]", address=address), f"Workbook cell {address}")
+    need(cell.get("t", "n") == "n" and not nodes(cell, "./s:f"), f"Workbook {address} is a formula or nonnumeric cell")
+    return one(nodes(cell, "./s:v"), f"Workbook value {address}")
+
+
 def edit_workbook(original, sheet, address, old, new):
     result = BytesIO()
     with ZipFile(BytesIO(original)) as archive, ZipFile(result, "w") as out:
@@ -228,9 +245,7 @@ def edit_workbook(original, sheet, address, old, new):
                     f"Embedded worksheet {sheet!r}")
         part = workbook.related(book, entry.get(attr("r", "id")), "worksheet")
         root = workbook.part(part)
-        cell = one(nodes(root, ".//s:sheetData/s:row/s:c[@r=$address]", address=address), f"Workbook cell {address}")
-        need(cell.get("t", "n") == "n" and not nodes(cell, "./s:f"), f"Workbook {address} is a formula or nonnumeric cell")
-        value = one(nodes(cell, "./s:v"), f"Workbook value {address}")
+        value = workbook_numeric_cell(root, address)
         need(as_decimal(value.text) == old, "Embedded worksheet disagrees with the expected original numeric value")
         value.text = new
         for member in archive.infolist():
@@ -240,20 +255,31 @@ def edit_workbook(original, sheet, address, old, new):
     return result.getvalue(), part
 
 
+def chart_point(root, series_number, point_number, category=None):
+    series = nodes(root, "./c:chart/c:plotArea/*/c:ser")
+    need(type(series_number) is int and 1 <= series_number <= len(series) and
+         type(point_number) is int and point_number > 0, "Invalid one-based chart series or point")
+    selected = series[series_number-1]
+    values = one(nodes(selected, "./c:val/c:numRef | ./c:yVal/c:numRef"), "Editable cached value range")
+    i = str(point_number-1)
+    if category is not None:
+        known = nodes(selected, "./c:cat/c:strRef/c:strCache/c:pt[@idx=$i]/c:v | "
+                      "./c:cat/c:strLit/c:pt[@idx=$i]/c:v | ./c:cat/c:numRef/c:numCache/c:pt[@idx=$i]/c:v | "
+                      "./c:cat/c:numLit/c:pt[@idx=$i]/c:v | ./c:xVal/c:numRef/c:numCache/c:pt[@idx=$i]/c:v", i=i)
+        label = one(known, "Chart category at the selected point").text
+        need(label == category, f"Chart category is {label!r}, expected {category!r}")
+    cache = one(nodes(values, "./c:numCache/c:pt[@idx=$i]/c:v", i=i), "Native chart cache value")
+    return selected, values, cache
+
+
 def change_chart(package, slide_part, selected, op, revisions):
     chart_rel = one(nodes(selected, ".//c:chart"), "Chart reference").get(attr("r", "id"))
     chart_part = package.related(slide_part, chart_rel, "chart")
     owners = package.incoming([n for n in package.name_set if SLIDE_PART.fullmatch(n)], "chart", chart_part)
     need(owners == [slide_part], "The chart is shared; target a private chart in the native editor first")
     root = package.part(chart_part)
-    series = nodes(root, "./c:chart/c:plotArea/*/c:ser")
     series_number, point_number = op["series"], op["point"]
-    need(type(series_number) is int and 1 <= series_number <= len(series) and
-         type(point_number) is int and point_number > 0, "Invalid one-based chart series or point")
-    selected_series = series[series_number-1]
-    values = one(nodes(selected_series, "./c:val/c:numRef | ./c:yVal/c:numRef"), "Editable cached value range")
-    index = point_number-1
-    cache = one(nodes(values, "./c:numCache/c:pt[@idx=$index]/c:v", index=str(index)), "Native chart cache value")
+    selected_series, values, cache = chart_point(root, series_number, point_number, op.get("category"))
     formula = one(nodes(values, "./c:f"), "Native chart workbook formula").text
     old, new = as_decimal(op["before"]), as_decimal(op["after"])
     need(old != new and as_decimal(cache.text) == old, "Chart old value mismatch or a no-op")
@@ -267,7 +293,7 @@ def change_chart(package, slide_part, selected, op, revisions):
         need((not low or new >= as_decimal(low[0])) and (not high or new <= as_decimal(high[0])),
              "Corrected chart value falls outside the fixed axis; revise and verify the scale natively")
     new_text = str(op["after"])
-    sheet, cell = linked_cell(formula, index)
+    sheet, cell = linked_cell(formula, point_number-1)
     workbook_ref = one(nodes(root, "./c:externalData"), "Embedded chart data relationship")
     workbook = package.related(chart_part, workbook_ref.get(attr("r", "id")), "package")
     own = package.incoming([n for n in package.name_set if CHART_PART.fullmatch(n)], "package", workbook)
@@ -281,9 +307,102 @@ def change_chart(package, slide_part, selected, op, revisions):
             "before": str(op["before"]), "after": new_text}
 
 
-def build_revision(source, specification, destination):
-    plan = specification["operations"]
-    need(isinstance(plan, list) and plan, "The revision plan must contain operations")
+def source_cell(path, key_column, key, column, outputs):
+    need(path.suffix.lower() in {".csv", ".tsv"}, f"{path.name}: supply the original CSV or TSV table")
+    for out in outputs:
+        need(path != out.resolve() and not (out.exists() and path.exists() and path.samefile(out)),
+             f"Output would overwrite source table {path}")
+    raw = path.read_bytes()
+    table = csv.DictReader(StringIO(raw.decode("utf-8-sig"), newline=""),
+                           delimiter="\t" if path.suffix.lower() == ".tsv" else ",")
+    headers = table.fieldnames or []
+    need(len(headers) == len(set(headers)) and key_column in headers and column in headers,
+         f"{path.name}: expected unique headers including {key_column!r} and {column!r}")
+    row = one([line for line in table if line[key_column] == key], f"{path.name}, key {key_column}={key!r}")
+    value = (row[column] or "").strip()
+    need(NUMERIC_CELL.fullmatch(value), f"{path.name}, {key_column}={key!r}, {column}: expected a numeric source cell")
+    as_decimal(value)
+    return {"file": str(path), "sha256": sha256(raw).hexdigest(), "value": value}
+
+
+def revision_operations(specification, directory, outputs):
+    direct = specification.get("operations", [])
+    updates = specification.get("source_updates", [])
+    need(isinstance(direct, list) and isinstance(updates, list), "Operations and source_updates must be arrays")
+    plan, sources = [(op, None) for op in direct], []
+    for number, item in enumerate(updates, start=1):
+        selector = [item[name] for name in ("key_column", "key", "value_column")]
+        need(all(isinstance(v, str) and v.strip() for v in selector), f"Source update {number}: invalid table selector")
+        before, after = (source_cell((directory/item[name]).resolve(), *selector, outputs)
+                         for name in ("before_table", "after_table"))
+        old, new = before["value"], after["value"]
+        need(as_decimal(old) != as_decimal(new), f"Source update {number}: the two source cells have the same value")
+        targets = item["targets"]
+        need(isinstance(targets, list) and targets, f"Source update {number}: provide exact PowerPoint targets")
+        key_column, key, column = selector
+        locator = item.get("source_locator", f"{Path(after['file']).name}, {key_column}={key}, column {column}")
+        for target in targets:
+            need(not set(target) & {"before", "after", "source_locator"},
+                 "Source-linked targets derive their values and locator from the source update")
+            op = {**target, "source_locator": locator}
+            if op["op"] == "chart_value":
+                op.update(before=old, after=new, category=target.get("category", key))
+                need(isinstance(op["category"], str) and op["category"], "Name the actual chart category")
+            else:
+                need(op["op"] in {"text", "table_text", "notes_text"}, "Unsupported source-linked editing target")
+                template = op.pop("text_template")
+                need(isinstance(template, str) and template.count("{value}") == 1,
+                     "A source-linked text target needs its full text with exactly one {value} marker")
+                op.update(before=template.replace("{value}", old), after=template.replace("{value}", new))
+            plan.append((op, number))
+        sources.append({"number": number, "key_column": key_column, "key": key, "value_column": column,
+                        "source_locator": locator, "before": before, "after": after, "target_count": len(targets)})
+    need(plan, "The revision plan must contain operations or source_updates")
+    return plan, sources
+
+
+def notes_paragraphs(package, slide_part):
+    part = package.related(slide_part, kind="notesSlide")
+    body = one(nodes(package.part(part), ".//p:sp[p:nvSpPr/p:nvPr/p:ph[@type='body']]"), "Editable notes body")
+    return part, paragraphs_for(body, {})
+
+
+def append_note_source(paragraphs, text):
+    if any("".join(run.text or "" for run in group) == text
+           for paragraph in paragraphs for group in run_groups(paragraph)):
+        return
+    paragraph = etree.SubElement(paragraphs[-1].getparent(), attr("a", "p"))
+    run = etree.SubElement(paragraph, attr("a", "r"))
+    etree.SubElement(run, attr("a", "t")).text = text
+
+
+def verify_bound_edits(path, slides, plan, reports):
+    with ZipFile(path) as archive:
+        package = Package(archive)
+        for (op, source_number), record in zip(plan, reports):
+            if source_number is None:
+                continue
+            slide = slides[op["slide"]-1]
+            if op["op"] == "chart_value":
+                chart, workbook = record["parts"]
+                _, _, cache = chart_point(package.part(chart), op["series"], op["point"], op["category"])
+                with ZipFile(BytesIO(archive.read(workbook))) as sheet:
+                    value = workbook_numeric_cell(xml(sheet.read(record["worksheet_part"])), record["cell"])
+                need(as_decimal(cache.text) == as_decimal(value.text) == as_decimal(op["after"]),
+                     "Reopened chart cache and workbook must agree with the new source")
+            else:
+                if op["op"] == "notes_text":
+                    _, paragraphs = notes_paragraphs(package, slide)
+                    match_runs(paragraphs, record["note_source"], whole_text=True)
+                else:
+                    paragraphs = paragraphs_for(select_shape(package.part(slide), op["shape_id"]), op)
+                match_runs(paragraphs, op["after"], whole_text=True)
+            record["verified_after_reopen"] = True
+
+
+def build_revision(source, specification, destination, plan_directory=None, report_path=None):
+    outputs = [destination] + ([report_path] if report_path else [])
+    plan, source_updates = revision_operations(specification, plan_directory or Path.cwd(), outputs)
     baseline_hash = sha(source)
     if "source_sha256" in specification:
         need(specification["source_sha256"] == baseline_hash, "Starting deck does not match the stated version")
@@ -292,7 +411,7 @@ def build_revision(source, specification, destination):
     with ZipFile(source) as archive, tempfile.TemporaryDirectory(dir=destination.parent) as folder:
         package = Package(archive)
         slides = package.slides()
-        for order, op in enumerate(plan, start=1):
+        for order, (op, source_number) in enumerate(plan, start=1):
             index = op["slide"]
             need(type(index) is int and 1 <= index <= len(slides), "Slide number out of range")
             locator = op["source_locator"]
@@ -300,26 +419,31 @@ def build_revision(source, specification, destination):
             slide_part = slides[index-1]
             action = op["op"]
             record = {"op": action, "slide": index, "source_locator": locator}
+            if source_number is not None:
+                record["source_update"] = source_number
             if action in {"text", "table_text", "chart_value"}:
                 root = package.part(slide_part)
                 shape = select_shape(root, op["shape_id"])
                 record["shape_id"] = op["shape_id"]
                 if action == "chart_value":
                     record.update(change_chart(package, slide_part, shape, op, binary))
+                    if "category" in op:
+                        record["category"] = op["category"]
                 else:
                     need(("cell" in op) == (action == "table_text"), "Only table edits use a cell selector")
-                    count = change_text(paragraphs_for(shape, op), op["before"], op["after"])
+                    count = change_text(paragraphs_for(shape, op), op["before"], op["after"], source_number is not None)
                     package.dirty.add(slide_part)
                     record.update(parts=[slide_part], before=op["before"], after=op["after"], changed_runs=count)
                     if "cell" in op:
                         record["cell"] = op["cell"]
             elif action == "notes_text":
-                notes_part = package.related(slide_part, kind="notesSlide")
-                note = package.part(notes_part)
-                body = one(nodes(note, ".//p:sp[p:nvSpPr/p:nvPr/p:ph[@type='body']]"), "Editable notes body")
-                count = change_text(paragraphs_for(body, {}), op["before"], op["after"])
+                notes_part, paragraphs = notes_paragraphs(package, slide_part)
+                count = change_text(paragraphs, op["before"], op["after"], source_number is not None)
                 package.dirty.add(notes_part)
                 record.update(parts=[notes_part], before=op["before"], after=op["after"], changed_runs=count)
+                if source_number is not None:
+                    record["note_source"] = f"Revised value source: {locator}"
+                    append_note_source(paragraphs, record["note_source"])
             else:
                 raise ValueError(f"Unsupported native revision operation {action!r}")
             reports.append(record)
@@ -328,10 +452,13 @@ def build_revision(source, specification, destination):
         changes = package.write(working, binary)
         loaded = Presentation(str(working))
         need(len(loaded.slides) == len(slides), "Native slide count changed")
+        if source_updates:
+            verify_bound_edits(working, slides, plan, reports)
         working.replace(destination)
     return {"source": str(source), "source_sha256": baseline_hash, "deck": str(destination),
             "deck_sha256": sha(destination), "changed_slide_numbers": changed_slides, "changed_parts": changes,
             "unchanged_parts": len(package.name_set)-len(changes), "operations": reports,
+            "source_updates": source_updates,
             "verification": "Every package part outside the requested edit set is byte-identical."}
 
 
@@ -357,10 +484,11 @@ def main():
         else:
             need(args.source.suffix.lower() == args.destination.suffix.lower() == ".pptx",
                  "Native revision requires .pptx input and output")
-            result = build_revision(args.source, json.loads(args.plan.read_text(encoding="utf-8-sig")), args.destination)
+            result = build_revision(args.source, json.loads(args.plan.read_text(encoding="utf-8-sig")),
+                                    args.destination, args.plan.resolve().parent, args.report)
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
-    except (ValueError, KeyError, TypeError, OSError, BadZipFile, etree.Error, AttributeError) as error:
+    except (ValueError, KeyError, TypeError, OSError, csv.Error, BadZipFile, etree.Error, AttributeError) as error:
         parser.exit(1, f"revision: {error}\n")
 
 

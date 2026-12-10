@@ -1,29 +1,31 @@
 {
-  "operations": [
+  "source_updates": [
     {
-      "op": "text",
-      "slide": 2,
-      "shape_id": 2,
-      "before": "0.52",
-      "after": "0.47",
-      "source_locator": "examples/brief.md, Correction approved for the next revision"
-    },
-    {
-      "op": "chart_value",
-      "slide": 2,
-      "shape_id": 3,
-      "series": 1,
-      "point": 2,
-      "before": "0.52",
-      "after": "0.47",
-      "source_locator": "examples/brief.md, Correction approved for the next revision, setting B"
-    },
-    {
-      "op": "notes_text",
-      "slide": 2,
-      "before": "0.52",
-      "after": "0.47",
-      "source_locator": "examples/brief.md, Correction approved for the next revision, speaker notes"
+      "before_table": "contrast-before.csv",
+      "after_table": "contrast-reviewed.csv",
+      "key_column": "setting",
+      "key": "Setting B",
+      "value_column": "contrast_score",
+      "targets": [
+        {
+          "op": "chart_value",
+          "slide": 2,
+          "shape_id": 3,
+          "series": 1,
+          "point": 2
+        },
+        {
+          "op": "text",
+          "slide": 2,
+          "shape_id": 2,
+          "text_template": "Setting B scored {value}"
+        },
+        {
+          "op": "notes_text",
+          "slide": 2,
+          "text_template": "Setting B is recorded at {value} for this demonstration. Read both axis labels and say that one input per setting gives no estimate of repeatability."
+        }
+      ]
     }
   ]
 }

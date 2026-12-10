@@ -6,7 +6,19 @@ Run `python scripts/revision.py inspect before.pptx --report objects.json`. Use 
 python scripts/revision.py apply before.pptx revision.json after.pptx --report revision-report.json
 ```
 
-Each operation has `op`, `slide`, `before`, `after` and a precise `source_locator`. The optional top-level `source_sha256` locks the exact version. See [the synthetic plan](../examples/revision.json).
+The optional top-level `source_sha256` locks the starting deck version. The [synthetic plan](../examples/revision.json) uses one `source_updates` entry to update all targets together.
+
+### Read a correction from a source table
+
+An entry supplies `before_table` and `after_table` (UTF-8 CSV or TSV paths relative to the plan), `key_column`, the exact `key`, `value_column`, optional `source_locator` and a `targets` list. Each snapshot needs exactly one matching row. The report records both file hashes, the selector and the source values.
+
+For a chart target supply its slide, shape, series and point. The expected chart category defaults to the table key. Set `category` explicitly when a documented label mapping differs from that key. For a text, table or notes target, supply a `text_template` matching its full editable text segment with exactly one `{value}` marker. Copy the full segment from the actual deck. The marker expands to the exact numeric spelling from the source snapshots. Revise wording or units separately when the scientific interpretation changes.
+
+The revision checks the expected originals before writing a new deck. It adds the reviewed table locator as a labeled source in a revised notes slide, then reopens the chart cache, workbook cell and exact text segments to verify the saved targets. An incompatible target prevents publication of that revision. Confirm that each scientific reference in scope has a binding, including any visible caption that repeats the number.
+
+### Explicit edits
+
+An `operations` entry supplies `op`, `slide`, `before`, `after` and a precise `source_locator`. Use the table below for additional exact changes.
 
 | Operation | Scope |
 |---|---|
