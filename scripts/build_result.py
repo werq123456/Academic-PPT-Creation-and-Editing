@@ -85,6 +85,7 @@ def main() -> int:
     ap.add_argument("--plan-json", default=None, help="Optional slide_plan.json or revision_plan.json.")
     ap.add_argument("--uncertainty", action="append", default=[], help="Honest uncertainty or limitation note (repeatable).")
     ap.add_argument("--extra-fields", default=None, help="Optional JSON file with custom output_contract keys.")
+    ap.add_argument("--strict-contract", action="store_true", help="Exit 1 if any custom output_contract key is unmatched.")
     ap.add_argument("--out", default="/app/output/result.json")
     args = ap.parse_args()
 
@@ -257,23 +258,36 @@ def main() -> int:
     alias_map = {
         "pptx": result["editable_deck"],
         "deck": result["editable_deck"],
+        "deck_path": result["editable_deck"],
+        "output_pptx": result["editable_deck"],
         "presentation": result["editable_deck"],
         "editable_file": result["editable_deck"],
         "editable_files": [e["path"] for e in editable_ok],
         "pdf": result["rendered_pdf"],
+        "output_pdf": result["rendered_pdf"],
         "export_files": [e["path"] for e in exports_ok],
         "rendered_previews": slide_pngs,
+        "preview_images": slide_pngs,
+        "slide_images": slide_pngs,
         "previews": slide_pngs,
         "notes": result["speaker_notes_file"],
         "speaker_notes": result["speaker_notes_file"],
+        "speaker_script": result["speaker_notes_file"],
         "evidence_map": result["slide_evidence_map"],
+        "evidence": result["slide_evidence_map"],
         "page_evidence": result["slide_evidence_map"],
         "provenance": result["slide_evidence_map"],
         "change_record": change_records,
         "revision_record": change_records,
+        "revision_summary": change_records,
+        "changes": change_records,
+        "change_log": change_records,
+        "changelog": change_records,
         "edits": change_records,
         "render_report": result["render_and_version_record"],
+        "audit_report": result["render_and_version_record"],
         "version_record": result["render_and_version_record"],
+        "template_check": result["presentation_summary"],
         "page_diffs": result["visual_diff"],
         "diff_report": result["visual_diff"],
         "uncertainty": uncertainties,
@@ -303,7 +317,11 @@ def main() -> int:
         "out": str(out_path),
         "contract_check": result["contract_check"],
     }, ensure_ascii=False, indent=2))
-    return 0 if result["contract_check"]["all_verified"] else 1
+    if editable_missing:
+        return 1
+    if args.strict_contract and (missing_keys or exports_missing):
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

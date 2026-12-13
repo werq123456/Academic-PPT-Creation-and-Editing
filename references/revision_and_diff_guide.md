@@ -2,17 +2,17 @@
 
 Use `scripts/revise_deck.py` and `scripts/visual_diff.py` whenever a case supplies an **existing starting PPTX** and asks for targeted content edits, audited data corrections, or multi-round versioned revisions without disturbing untouched slides, masters, layouts, or themes.
 
-> **Decision rule — `revise_deck.py` vs `build_deck.py --mode edit`:**
+> **Decision rule — `revise_deck.py` vs `build_deck.py` (`mode: "edit"`):**
 > - Use **`revise_deck.py`** for surgical edits on existing slides (updating numbers across chart cache + embedded `.xlsx` + titles + table cells + speaker notes while keeping every untouched OOXML part **byte-identical**).
-> - Use **`build_deck.py --mode edit`** when adding new slides, reordering/dropping slides (`keep_slides`), inserting new cropped figures/charts/tables, or adding speaker notes to slides that previously had no `notesSlide`.
-> - Both tools compose cleanly: run `build_deck.py --mode edit` for structural edits, then `revise_deck.py` for surgical value syncing, or vice versa.
+> - Use **`build_deck.py build`** with `"mode": "edit"` and `"starting_deck": "/input/baseline.pptx"` when adding new slides, reordering/dropping slides (`keep_slides`), inserting new cropped figures/charts/tables, or adding speaker notes to slides that previously had no `notesSlide`.
+> - Both tools compose cleanly: run `build_deck.py` for structural edits, then `revise_deck.py` for surgical value syncing, or vice versa.
 
 ---
 
 ## 1. Inspect the Starting Deck First
 
 ```bash
-python /skills/weekly-skill/scripts/revise_deck.py inspect /input/baseline.pptx \
+python3 "$SKILL_DIR/scripts/revise_deck.py" inspect /input/baseline.pptx \
   --report /app/work/baseline_objects.json
 ```
 
@@ -27,7 +27,7 @@ This records:
 Keep the baseline `.pptx` untouched and render a baseline PDF immediately so you have a verifiable rollback point and visual diff baseline:
 
 ```bash
-python /skills/weekly-skill/scripts/render_and_audit.py \
+python3 "$SKILL_DIR/scripts/render_and_audit.py" \
   /input/baseline.pptx /app/work/before_preview \
   --out-report /app/work/before_audit.json
 ```
@@ -87,7 +87,7 @@ For targeted non-numeric edits (audience tone rewrites, unit fixes, terminology 
 Apply the plan:
 
 ```bash
-python /skills/weekly-skill/scripts/revise_deck.py apply \
+python3 "$SKILL_DIR/scripts/revise_deck.py" apply \
   /input/baseline.pptx /app/work/revision_plan.json /app/output/revised_deck.pptx \
   --report /app/output/revision_report.json
 ```
@@ -99,11 +99,11 @@ python /skills/weekly-skill/scripts/revise_deck.py apply \
 Render the revised deck with the **same renderer and DPI**, then verify that ONLY intended slides changed pixels:
 
 ```bash
-python /skills/weekly-skill/scripts/render_and_audit.py \
+python3 "$SKILL_DIR/scripts/render_and_audit.py" \
   /app/output/revised_deck.pptx /app/output/previews \
   --out-report /app/output/render_audit.json
 
-python /skills/weekly-skill/scripts/visual_diff.py \
+python3 "$SKILL_DIR/scripts/visual_diff.py" \
   /app/work/before_preview/baseline.pdf /app/output/previews/revised_deck.pdf \
   --allow-page 3 --require-page 3 \
   --diff-dir /app/output/visual_diffs \
