@@ -1,5 +1,4 @@
-python-pptx>=1.0,<2
-PyMuPDF>=1.23,<2
-lxml>=4.9
-Pillow>=9
-pywin32>=306; sys_platform == 'win32'
+python-pptx>=0.6.23
+PyMuPDF>=1.23.0
+Pillow>=10.0.0
+lxml>=4.9.0

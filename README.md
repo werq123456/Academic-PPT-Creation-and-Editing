@@ -1,28 +1,31 @@
-# Academic PPT Creation and Editing
+# Academic PPT Creation & Precision Editing (`academic-presentation-creation-and-editing`)
 
-Build a research presentation from a real PowerPoint template and source evidence. Bind a corrected source value to its native chart, conclusion and speaker notes, then compare the actual rendered pages.
+An end-to-end, natively editable academic presentation authoring, precision OOXML revision, and pixel-level visual verification Skill designed for scientific talks, group meetings, defenses, project reviews, and iterative revisions.
 
-## Run locally
+## Key Capabilities
 
-Use [SKILL.md](SKILL.md), the case work order and original materials. Python 3.9+ with `python -m pip install -r requirements.txt` supports the included commands. LibreOffice or Microsoft PowerPoint is used for the actual rendering. In Harbor, read input under `/input` and save final files under `/app/output`.
+1. **Universal Evidence Intake (`scripts/paper_intake.py`)**: Extracts full page-indexed text, figure/table captions, tabular data (CSV/TSV/XLSX), and SHA-256 source hashes from PDFs and data files; inspects real `.pptx`/`.potx` masters, layouts, theme fonts, and installed system fonts; crops high-DPI figures directly from PDF pages.
+2. **Evidence-Led Native Deck Authoring (`scripts/build_deck.py`)**: Builds natively editable `.pptx` slides directly on supplied `.pptx`/`.potx` templates (`--mode new` or `--mode edit` with `keep_slides`), supporting bold-lead-in bullets, native editable charts and tables, aspect-ratio-safe PDF crops, KPIs, callout cards, equations, source provenance footers, and structured speaker notes (`slide_evidence_map.json` + `speaker_notes.md`). Verifies template XML preservation via canonical XML SHA-256 checks.
+3. **Atomic Source-Linked OOXML Precision Revision (`scripts/revise_deck.py`)**: Inspects native slide object IDs, chart series/points, table cells, and notes; applies scoped edits at the ZIP/OOXML level so **every untouched PPTX part remains byte-identical**. Supports `source_updates` linking a `before_table` -> `after_table` CSV/TSV cell (or verified erratum) atomically across native chart `<c:numCache>`, embedded `.xlsx` worksheet cell, headlines, table cells, and speaker notes—with fixed-axis bounds checks, automatic note source citations, and post-save reopen verification.
+4. **Native Render, Geometric Audit & Pixel-Level Visual Diff (`scripts/render_and_audit.py`, `scripts/visual_diff.py`)**: Renders real PDFs and PNG previews via LibreOffice Impress or Windows PowerPoint, runs text-overlap/clipping/font/batch-consistency checks, generates contact sheets, and compares before/after PDFs pixel-by-pixel with `--allow-page`, `--require-page`, `--page-map`, and 3-panel red-highlighted diff PNGs.
+5. **Dynamic Contract Packaging (`scripts/build_result.py`)**: Assembles `/app/output/result.json` covering every `/input/case.json` `output_contract` key, verified file inventory, revision logs, visual diff verdicts, and honest uncertainties.
 
-### Fictional demonstration
+## Dependencies
 
-[Brief](examples/brief.md) · [Generation plan](examples/build.json) · [Source-linked revision](examples/revision.json) · [Observed output](examples/example-output.md)
+Python 3.9+ with packages listed in `requirements.txt`:
 
 ```bash
-python examples/make_template.py out/template.pptx
-mkdir -p out/examples
-cp examples/build.json out/build.json
-cp examples/brief.md out/examples/brief.md
-python scripts/deck.py build out/build.json out/before.pptx --report out/build-map.json
-python scripts/revision.py inspect out/before.pptx --report out/objects.json
-python scripts/revision.py apply out/before.pptx examples/revision.json out/after.pptx --report out/revision-report.json
-python scripts/preview.py out/before.pptx out/before-preview --report out/before-render.json
-python scripts/preview.py out/after.pptx out/after-preview --expect "2=Setting B scored 0.47" --report out/after-render.json
-python scripts/visual_diff.py out/before-preview/before.pdf out/after-preview/after.pdf --allow-page 2 --require-page 2 --report out/pages.json
+pip install -r requirements.txt
 ```
 
-The fictional correction comes from [the initial table](examples/contrast-before.csv) and [the reviewed table](examples/contrast-reviewed.csv). The same bindings synchronized the result with both 0.47 and an independently tested 0.44 version of the reviewed table. The chart stayed editable, and the first page had zero raster differences in both PowerPoint PDF comparisons.
+Native PPTX-to-PDF rendering requires LibreOffice (`soffice`) on Linux/macOS/Windows or Microsoft PowerPoint (`pywin32`) on Windows.
 
-See [the slide plan](references/slide-plan.md), [revision operations](references/revisions.md), and [the source and render guide](references/source-and-render.md). Version 1.1.0. The offline generation, PDF and preview helpers build on the companion Paper to Academic Presentation Skill.
+## Offline Verification (`scripts/self_test.py`)
+
+Run the self-contained offline test suite (uses synthetic desalination data in `examples/`):
+
+```bash
+python scripts/self_test.py
+```
+
+Pass `--save-preview-dir /tmp/ppt_preview` to export rendered contact sheets and the 3-panel visual diff PNG for human inspection.

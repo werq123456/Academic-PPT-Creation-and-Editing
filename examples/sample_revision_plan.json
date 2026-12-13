@@ -1,0 +1,40 @@
+{
+  "source_updates": [
+    {
+      "before_table": "evaporation_before.csv",
+      "after_table": "evaporation_reviewed.csv",
+      "key_column": "system",
+      "key": "Bi-Layer",
+      "value_column": "flux_kg_m2_h",
+      "source_locator": "evaporation_reviewed.csv (system=Bi-Layer, column=flux_kg_m2_h, recalibrated n=5 mean)",
+      "targets": [
+        {
+          "op": "chart_value",
+          "slide": 3,
+          "shape_id": 3,
+          "series": 1,
+          "point": 3,
+          "category": "Bi-Layer (Ours)"
+        },
+        {
+          "op": "text",
+          "slide": 3,
+          "shape_id": 2,
+          "text_template": "Bi-Layer Hydrogel Achieves {value} kg m^-2 h^-1 & 92.6% Efficiency"
+        },
+        {
+          "op": "table_text",
+          "slide": 3,
+          "shape_id": 4,
+          "cell": [4, 2],
+          "text_template": "{value} +/- 0.11"
+        },
+        {
+          "op": "notes_text",
+          "slide": 3,
+          "text_template": "to {value} kg per square meter per hour"
+        }
+      ]
+    }
+  ]
+}
